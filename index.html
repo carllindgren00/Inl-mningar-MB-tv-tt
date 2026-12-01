@@ -207,6 +207,9 @@ nav button{flex:1 0 auto;padding-left:10px;padding-right:10px}
 .o3 b{font-family:var(--mono);font-size:15px}
 .selbar{position:fixed;left:0;right:0;bottom:0;z-index:15;display:flex;align-items:center;gap:8px;background:var(--surface);border-top:1.5px solid var(--line);box-shadow:0 -6px 20px rgba(6,16,30,.12);padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .selbar .btn{width:auto;flex:none;min-height:44px;padding:8px 14px}
+.fstabs{overflow-x:auto;scrollbar-width:none;flex:none}.fstabs::-webkit-scrollbar{display:none}.fstabs .seg{flex:1 0 auto;padding:9px 12px}
+.pladd h3{font:800 17px var(--display)}
+.pisum{font-family:var(--mono);font-size:13px;color:var(--fg);font-weight:700}
 .selbar{flex-wrap:wrap;row-gap:8px}.selbar .selmsg{white-space:nowrap;flex:1 0 auto}
 body:has(.selbar) .toast{bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 .seg-light .seg{white-space:nowrap}
@@ -622,7 +625,7 @@ function render(){
   else if(S.view==="prledit"&&S.pled) m.innerHTML=plEditHtml();
   else m.innerHTML=listHtml();
   renderSheet();
-  if(fid==="pl-nr"||fid==="pl-note"){const el=document.getElementById(fid);if(el&&document.activeElement!==el){el.focus();try{const n=el.value.length;el.setSelectionRange(n,n)}catch(_){}}}
+  if(fid==="pn-nr"||fid==="pn-name"||fid==="pn-note"){const el=document.getElementById(fid);if(el&&document.activeElement!==el){el.focus();try{const n=el.value.length;el.setSelectionRange(n,n)}catch(_){}}}
 }
 function newFormHtml(){
   return `<form id="newform" class="stack" autocomplete="off">
@@ -783,13 +786,19 @@ const fsList=()=>S.orders.filter(o=>o.kind==="fs");
 const realOrders=()=>S.orders.filter(o=>!o.kind);
 function fsNext(){const max=fsList().reduce((m,o)=>Math.max(m,+o.nr||0),0);return max+1}
 function fsStatusPill(o){return o.status==="levererad"?`<span class="pill klar">Levererad</span>`:`<span class="pill inne">Ej levererad</span>`}
+function fsPlaceOf(o){if(o.placeId&&S.orders.some(x=>x.id===o.placeId))return o.placeId;const p=plList().find(p=>p.name&&p.name.trim().toLowerCase()===String(o.customer||"").trim().toLowerCase());return p?p.id:""}
 function fsListHtml(){
   const q=(S.fq||"").trim().toLowerCase();
-  let list=fsList();
+  const all=fsList(), places=plList().sort((a,b)=>a.name.localeCompare(b.name,"sv"));
+  let tab=S.fsTab||"alla";if(tab!=="alla"&&tab!=="kund"&&!places.some(p=>p.id===tab))tab="alla";
+  const inTab=(o,t)=>t==="alla"?true:t==="kund"?!fsPlaceOf(o):fsPlaceOf(o)===t;
+  const seg=(v,l)=>`<button class="seg${tab===v?" on":""}" data-fstab="${esc(v)}" aria-pressed="${tab===v}">${esc(l)} <span class="segn">${all.filter(o=>inTab(o,v)).length}</span></button>`;
+  let list=all.filter(o=>inTab(o,tab));
   if(q)list=list.filter(o=>String(o.nr).includes(q)||(o.customer||"").toLowerCase().includes(q)||(o.ref||"").toLowerCase().includes(q));
   list.sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(+b.nr-+a.nr));
   return `<h2>Följesedlar</h2>
   <button class="btn primary" data-fsnew>Ny följesedel</button>
+  <div class="segs seg-light fstabs" role="group" aria-label="Visa följesedlar">${seg("alla","Alla")}${seg("kund","Kunder")}${places.map(p=>seg(p.id,p.name)).join("")}</div>
   <input class="search" id="fq" type="search" placeholder="Sök nummer eller kund" value="${esc(S.fq||"")}" aria-label="Sök följesedel">
   <div class="list">${list.length?list.map(o=>`<button class="stub ${o.status==="levererad"?"klar":""}" data-fsopen="${esc(o.id)}">
     <span class="who">${esc(o.customer||"Utan kund")}</span><span class="no">FS ${esc(o.nr)}</span>
@@ -851,7 +860,7 @@ function fsDetailHtml(o){
 function fsPaperHtml(o,opt){
   opt=opt||{size:"A4",amt:true,sum:true};
   const sum=total(o.items), moms=sum*0.2, pcs=o.items.reduce((a,i)=>a+(+i.qty||0),0);
-  const A=opt.amt, T=opt.sum;
+  const A=opt.amt, T=opt.sum, X=opt.vat==="exkl", K=X?krx:kr, f=X?0.8:1;
   const sumCell=(v,bold)=>A?`<td class="n">${bold?`<b>${v}</b>`:v}</td>`:"";
   const sumLbl=(l,v)=>A?`<td colspan="2">${l}</td>`:`<td colspan="2">${l}<span class="p-sumv">${v}</span></td>`;
   return `<article class="paper ${opt.size==="A5"?"a5":""}">
@@ -865,11 +874,14 @@ function fsPaperHtml(o,opt){
       <div><h3>Från</h3><p><b>${COMPANY.name}</b><br>${COMPANY.addr1}<br>${COMPANY.addr2}<br>Tel: ${COMPANY.tel}</p></div>
     </section>
     <table class="p-table">
-      <thead><tr><th class="n">Antal</th><th>Artikel</th>${A?`<th class="n">Belopp</th>`:""}</tr></thead>
-      <tbody>${o.items.map(i=>`<tr><td class="n">${i.qty}</td><td>${esc(i.type)}</td>${A?`<td class="n">${kr(i.qty*i.price)}</td>`:""}</tr>`).join("")}</tbody>
-      <tfoot>${T?`
+      <thead><tr><th class="n">Antal</th><th>Artikel</th>${A?`<th class="n">Belopp${X?" exkl. moms":""}</th>`:""}</tr></thead>
+      <tbody>${o.items.map(i=>`<tr><td class="n">${i.qty}</td><td>${esc(i.type)}</td>${A?`<td class="n">${K(i.qty*i.price*f)}</td>`:""}</tr>`).join("")}</tbody>
+      <tfoot>${T?(X?`
+        <tr class="p-moms">${sumLbl("Summa exkl. moms",krx(sum*0.8))}${sumCell(krx(sum*0.8))}</tr>
+        <tr class="p-moms">${sumLbl("Moms 25 %",krx(moms))}${sumCell(krx(moms))}</tr>
+        <tr>${sumLbl("Summa att betala",`<b>${krx(sum)}</b>`)}${sumCell(krx(sum),true)}</tr>`:`
         <tr>${sumLbl("Summa att betala",`<b>${kr(sum)}</b>`)}${sumCell(kr(sum),true)}</tr>
-        <tr class="p-moms">${sumLbl("Varav moms 25 %",kr(moms))}${sumCell(kr(moms))}</tr>`
+        <tr class="p-moms">${sumLbl("Varav moms 25 %",kr(moms))}${sumCell(kr(moms))}</tr>`)
         :""}
       </tfoot>
     </table>
@@ -878,7 +890,9 @@ function fsPaperHtml(o,opt){
   </article>`;
 }
 function pvOpts(){const old=local.pvPriced!==false;
-  return {size:local.pvSize==="A5"?"A5":"A4",amt:local.pvAmt!=null?!!local.pvAmt:old,sum:local.pvSum!=null?!!local.pvSum:old}}
+  return {size:local.pvSize==="A5"?"A5":"A4",amt:local.pvAmt!=null?!!local.pvAmt:old,sum:local.pvSum!=null?!!local.pvSum:old,vat:local.pvVat==="exkl"?"exkl":"inkl"}}
+/* exkl. moms: priserna i appen är inkl. moms (25 %), så exkl. = 80 % */
+const krx=n=>(Math.round((+n||0)*100)/100).toLocaleString("sv-SE",{minimumFractionDigits:2,maximumFractionDigits:2})+" kr";
 function setPageSize(size){let st=document.getElementById("pagesize");if(!st){st=document.createElement("style");st.id="pagesize";document.head.appendChild(st)}
   st.textContent=size==="A5"?"@page{size:A5 portrait;margin:0}":"@page{size:A4 portrait;margin:0}"}
 function fsShowPrint(o){
@@ -887,8 +901,9 @@ function fsShowPrint(o){
   const seg=(k,v,l,on)=>`<button class="seg${on?" on":""}" data-pv${k}="${v}" aria-pressed="${on}">${l}</button>`;
   el.innerHTML=`<div class="pv-bar"><div class="pv-opts">
       <div class="segs" role="group" aria-label="Pappersstorlek">${seg("size","A4","A4",opt.size==="A4")}${seg("size","A5","A5",opt.size==="A5")}</div>
-      <div class="segs" role="group" aria-label="Visa på följesedeln">${seg("tog","amt",(opt.amt?"✓ ":"")+"Belopp",opt.amt)}${seg("tog","sum",(opt.sum?"✓ ":"")+"Summa att betala",opt.sum)}</div></div>
-    <p class="pvhint">Tryck på <b>Belopp</b> eller <b>Summa att betala</b> för att visa eller dölja. Bockad = visas.</p>
+      <div class="segs" role="group" aria-label="Visa på följesedeln">${seg("tog","amt",(opt.amt?"✓ ":"")+"Belopp",opt.amt)}${seg("tog","sum",(opt.sum?"✓ ":"")+"Summa",opt.sum)}</div>
+      ${opt.amt||opt.sum?`<div class="segs" role="group" aria-label="Moms">${seg("vat","inkl","Inkl. moms",opt.vat==="inkl")}${seg("vat","exkl","Exkl. moms",opt.vat==="exkl")}</div>`:""}</div>
+    <p class="pvhint">Tryck på <b>Belopp</b> eller <b>Summa</b> för att visa eller dölja. Bockad = visas. Släck båda för en följesedel utan priser. Välj <b>Exkl. moms</b> till företag.</p>
     ${opt.size==="A5"?`<p class="pvhint">A5: lägg A5-papper i facket och välj pappersformat <b>A5</b> i utskriftsrutan.</p>`:""}
     <div class="pv-help">${printerHelpHtml()}</div>
     <div class="pv-actions"><button class="btn primary small" data-pvprint>Skriv ut (PDF)</button><button class="btn ghost small" data-pvclose>Stäng</button></div></div>${fsPaperHtml(o,opt)}`;
@@ -907,6 +922,7 @@ function fsCollect(){
 }
 document.addEventListener("click",e=>{
   const t=e.target.closest("button");if(!t)return;const d=t.dataset;
+  if(d.fstab){S.fsTab=d.fstab;render();return}
   if(d.fsnew!=null){S.fsedit=fsBlank();S.open="__fs";S.mode="fsedit";renderSheet(true);return}
   if(d.fsopen){S.open=d.fsopen;S.mode="fsdetail";S.confirmDel=false;renderSheet(true);return}
   if(d.fsedit){const o=S.orders.find(x=>x.id===d.fsedit);if(o){S.fsedit=JSON.parse(JSON.stringify(o));S.open="__fs";S.mode="fsedit";renderSheet(true)}return}
@@ -915,12 +931,16 @@ document.addEventListener("click",e=>{
   if(d.fsadd!=null&&S.fsedit){const g=d.fsadd;S.fsedit.items.push({type:g,qty:1,price:g&&S.settings.prices?.[g]!=null&&S.settings.prices[g]!==""?+S.settings.prices[g]:""});fsRedraw();if(!g){const ins=document.querySelectorAll("[data-fstype]");ins[ins.length-1].focus()}return}
   if(d.fsq!=null&&S.fsedit){const it=S.fsedit.items[+d.fsq];it.qty=Math.max(1,it.qty+ +d.d);fsRedraw();return}
   if(d.fsrm!=null&&S.fsedit){S.fsedit.items.splice(+d.fsrm,1);fsRedraw();return}
-  if((d.fssave!=null||d.fssaveprint!=null)&&S.fsedit){const o=fsCollect();if(!o)return;saveOrder(o);S.fsedit=null;S.open=o.id;S.mode="fsdetail";renderSheet(true);toast("Följesedeln sparad");if(d.fssaveprint!=null)fsShowPrint(o);return}
+  if((d.fssave!=null||d.fssaveprint!=null)&&S.fsedit){const o=fsCollect();if(!o)return;saveOrder(o);
+    // plagg från inlämningsställe som plockats till följesedeln flyttas till Levererade
+    let moved=0;if(Array.isArray(o.piIds)&&!S.fsedit.id){o.piIds.forEach(id=>{const i=S.orders.find(x=>x.id===id);if(i&&i.status!=="levererad"){saveOrder({...i,status:"levererad",deliveredDate:today(),fsNr:o.nr});moved++}});S.psel=[]}
+    S.fsedit=null;S.open=o.id;S.mode="fsdetail";if(moved)render();renderSheet(true);toast(moved?`Följesedeln sparad · ${moved} plagg flyttade till Levererade`:"Följesedeln sparad");if(d.fssaveprint!=null)fsShowPrint(o);return}
   if(d.fsprint){const o=S.orders.find(x=>x.id===d.fsprint);if(o)fsShowPrint(o);return}
   if(d.fsstatus){const o=S.orders.find(x=>x.id===S.open);if(o){saveOrder({...o,status:d.fsstatus});renderSheet(true)}return}
   if(d.pvprint!=null){const o=S.orders.find(x=>x.id===S.pvId);if(o)fsPrintPdf(o);return}
   if(d.pvclose!=null){fsClosePrint();return}
   if(d.pvsize){local.pvSize=d.pvsize;lsSave();const o=S.orders.find(x=>x.id===S.pvId);if(o){const st=document.getElementById("printview").scrollTop;fsShowPrint(o);document.getElementById("printview").scrollTop=st}return}
+  if(d.pvvat){local.pvVat=d.pvvat;lsSave();const o=S.orders.find(x=>x.id===S.pvId);if(o){const st=document.getElementById("printview").scrollTop;fsShowPrint(o);document.getElementById("printview").scrollTop=st}return}
   if(d.pvtog){const op=pvOpts();if(d.pvtog==="amt")local.pvAmt=!op.amt;else local.pvSum=!op.sum;lsSave();const o=S.orders.find(x=>x.id===S.pvId);if(o){const st=document.getElementById("printview").scrollTop;fsShowPrint(o);document.getElementById("printview").scrollTop=st}return}
 });
 document.addEventListener("input",e=>{
@@ -965,11 +985,11 @@ function fsMakePdf(o,opt,given){
   const yB=block(col2,"FRÅN",[COMPANY.name,COMPANY.addr1,COMPANY.addr2,"Tel: "+COMPANY.tel]);
   y=Math.max(yA,yB)+pt(6);
   // tabell
-  const A=opt.amt, T=opt.sum;
+  const A=opt.amt, T=opt.sum, X=opt.vat==="exkl", MX=X?(n=>krx(n).replace(/[\u00a0\u202f]/g," ")):mny, fx=X?0.8:1;
   const xQty=m+pt(14), xArt=m+pt(18), xAmt=W-m;
   const head=()=>{doc.setFont("helvetica","bold");doc.setFontSize(pt(7.5));doc.setTextColor(...GREY);
     doc.text("ANTAL",xQty,y,{align:"right"});doc.text("ARTIKEL",xArt,y);
-    if(A)doc.text("BELOPP",xAmt,y,{align:"right"});
+    if(A)doc.text(X?"BELOPP EXKL. MOMS":"BELOPP",xAmt,y,{align:"right"});
     y+=pt(2.5);doc.setDrawColor(...INK);doc.setLineWidth(0.4);doc.line(m,y,W-m,y);y+=pt(6)};
   head();
   const footRoom=pt(14);
@@ -980,17 +1000,20 @@ function fsMakePdf(o,opt,given){
     if(y+rowH>H-m-footRoom){doc.addPage();y=m+pt(4);head()}
     doc.setFont("helvetica","normal");doc.setFontSize(pt(10.5));doc.setTextColor(...INK);
     doc.text(String(i.qty),xQty,y,{align:"right"});lines.forEach((t,k)=>doc.text(t,xArt,y+k*pt(5)));
-    if(A)doc.text(mny(i.qty*i.price),xAmt,y,{align:"right"});
+    if(A)doc.text(MX(i.qty*i.price*fx),xAmt,y,{align:"right"});
     y+=rowH-pt(3)+pt(2);doc.setDrawColor(...RULE);doc.setLineWidth(0.25);doc.line(m,y,W-m,y);y+=pt(6);
   });
   if(y>H-m-footRoom-pt(16)){doc.addPage();y=m+pt(4)}
   if(T){
     doc.setDrawColor(...INK);doc.setLineWidth(0.4);doc.line(m,y-pt(4),W-m,y-pt(4));y+=pt(1);
     const sum=total(o.items);
+    if(X){doc.setFont("helvetica","normal");doc.setFontSize(pt(10));doc.setTextColor(...GREY);
+      doc.text("Summa exkl. moms",m,y);doc.text(MX(sum*0.8),xAmt,y,{align:"right"});y+=pt(5);
+      doc.text("Moms 25 %",m,y);doc.text(MX(sum*0.2),xAmt,y,{align:"right"});y+=pt(6)}
     doc.setFont("helvetica","bold");doc.setFontSize(pt(12));doc.setTextColor(...INK);
-    doc.text("Summa att betala",m,y);doc.text(mny(sum),xAmt,y,{align:"right"});y+=pt(5.5);
-    doc.setFont("helvetica","normal");doc.setFontSize(pt(9));doc.setTextColor(...GREY);
-    doc.text("Varav moms 25 %",m,y);doc.text(mny(sum*0.2),xAmt,y,{align:"right"});y+=pt(8);
+    doc.text("Summa att betala",m,y);doc.text(MX(sum),xAmt,y,{align:"right"});y+=pt(5.5);
+    if(!X){doc.setFont("helvetica","normal");doc.setFontSize(pt(9));doc.setTextColor(...GREY);
+    doc.text("Varav moms 25 %",m,y);doc.text(mny(sum*0.2),xAmt,y,{align:"right"})}y+=pt(8);
   }else{y+=pt(2)}
   // meddelande
   if(o.note){
@@ -1482,7 +1505,7 @@ function plPageHtml(p){
   const dateOf=i=>{const st=f==="alla"?i.status:f;return st==="inne"?i.inDate:st==="klar"?i.readyDate:i.deliveredDate};
   const actions=f==="alla"?`<button class="btn ghost small" data-plset="inne">Inne</button><button class="btn ghost small" data-plset="klar">Klar</button><button class="btn ok small" data-plset="levererad">Levererad</button>`
     :f==="inne"?`<button class="btn ok small" data-plset="klar">Klar</button>`
-    :f==="klar"?`<button class="btn ghost small" data-plset="inne">Till Inne</button><button class="btn ok small" data-plset="levererad">Levererad</button>`
+    :f==="klar"?`<button class="btn ghost small" data-plset="inne">Till Inne</button><button class="btn primary small" data-pifs>Följesedel</button><button class="btn ok small" data-plset="levererad">Levererad</button>`
     :`<button class="btn ghost small" data-plset="klar">Till Klara</button>`;
   return `<div class="co-page">
   <button class="backbtn" data-plclose>${ICON.back} Tillbaka</button>
@@ -1492,20 +1515,20 @@ function plPageHtml(p){
     ${[["Adress",p.address],["Kontakt",p.contact],["Telefon",fmtPhone(p.phone)],["Anteckning",p.note]].filter(x=>x[1]).length?`<dl class="co-info">${[["Adress",p.address],["Kontakt",p.contact],["Telefon",fmtPhone(p.phone)],["Anteckning",p.note]].filter(x=>x[1]).map(([l,v])=>`<dt>${l}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`:""}
     ${S.plDelAsk?`<div class="confirm">${its.length?`${esc(p.name)} har ${its.length} plagg registrerade. Ta bort dem först.<button class="btn ghost small" data-pldelno>OK</button>`:`Ta bort ${esc(p.name)} för gott?<div class="row"><button class="btn ghost small" data-pldelno>Avbryt</button><button class="btn danger small" data-pldel="${esc(p.id)}">Ta bort</button></div>`}</div>`:""}
   </section>
-  <form class="pladd" data-pladdform autocomplete="off">
-    <label class="label" for="pl-nr">Märknummer på plagget</label>
-    <div class="actrow"><input id="pl-nr" class="nr" inputmode="numeric" enterkeyhint="done" placeholder="245" value="${esc(S.plDraft||"")}"><button class="btn primary iconsq" type="submit" aria-label="Lägg till som Inne">${ICON.plus}</button></div>
-    <input id="pl-note" style="margin-top:8px" placeholder="Anteckning, t.ex. skjorta (valfritt)" enterkeyhint="done" value="${esc(S.plNoteDraft||"")}" aria-label="Anteckning">
-    <p id="plerr" class="hint" style="margin:6px 2px 0">${esc(S.plMsg||"Läggs till under Inne. Tryck Enter för att lägga till flera i rad.")}</p>
+  <form class="pladd stack" data-pladdform autocomplete="off">
+    <h3 style="margin:0">Ny inlämning</h3>
+    ${piFormFields(piDraft("pn"),"pn")}
+    <p id="plerr" class="hint" style="margin:0 2px">${esc(S.plMsg||"Läggs till under Inne. Bara märknumret måste fyllas i.")}</p>
+    <button class="btn primary" type="submit">Spara inlämning</button>
   </form>
   <div class="segs seg-light" role="group" aria-label="Visa">${seg("inne")}${seg("klar")}${seg("levererad")}${seg("alla")}</div>
   ${shown.length>1?`<button class="linkbtn plall" data-plall>${sel.length===shown.length?"Avmarkera alla":"Markera alla"}</button>`:""}
   <div class="plgrid">${shown.length?shown.map(i=>`<label class="pltag${sel.includes(i.id)?" on":""}">
       <input type="checkbox" data-psel="${esc(i.id)}" ${sel.includes(i.id)?"checked":""} aria-label="Välj ${esc(i.nr)}">
-      <b>${esc(i.nr)}</b><em>${esc(i.note||"")}</em><span>${f==="alla"?`<i class="plst ${i.status}">${{inne:"Inne",klar:"Klar",levererad:"Levererad"}[i.status]||""}</i> `:""}${sv(dateOf(i))}</span></label>`).join("")
+      <b>${esc(i.nr)}</b><em>${esc(piSummary(i))}</em><span>${(i.items||[]).length&&total(i.items)?`<small class="pisum">${kr(total(i.items))}</small> `:""}${f==="alla"?`<i class="plst ${i.status}">${{inne:"Inne",klar:"Klar",levererad:"Levererad"}[i.status]||""}</i> `:""}${sv(dateOf(i))}</span></label>`).join("")
     :`<div class="empty" style="grid-column:1/-1">${f==="inne"?"Inga plagg inne. Skriv märknumret ovan för att lägga till.":f==="klar"?"Inga klara plagg.":f==="alla"?"Inga plagg än.":"Inga levererade plagg än."}</div>`}</div>
   ${sel.length?`<div class="selbar">${S.pselDelAsk?`<span class="selmsg">Ta bort ${sel.length} plagg?</span><button class="btn ghost small" data-pdelno>Avbryt</button><button class="btn danger small" data-pdelyes>Ta bort</button>`
-    :`<button class="btn danger small" data-pdel aria-label="Ta bort">${ICON.trash}</button><span class="selmsg">${sel.length} vald${sel.length>1?"a":""}</span>${sel.length===1?`<button class="btn ghost small" data-pnote="${esc(sel[0])}" aria-label="Anteckning">${ICON.edit}</button>`:""}${actions}<button class="btn ghost small" data-pselclear aria-label="Avmarkera">✕</button>`}</div>`:""}
+    :`<button class="btn danger small" data-pdel aria-label="Ta bort">${ICON.trash}</button><span class="selmsg">${sel.length} vald${sel.length>1?"a":""}</span>${sel.length===1?`<button class="btn ghost small" data-pnote="${esc(sel[0])}" aria-label="Ändra">${ICON.edit}</button>`:""}${actions}<button class="btn ghost small" data-pselclear aria-label="Avmarkera">✕</button>`}</div>`:""}
   </div>`;
 }
 function plFormHtml(p){
@@ -1521,13 +1544,15 @@ function plFormHtml(p){
     <button class="btn ghost small" data-sheetclose>Avbryt</button></div>`;
 }
 function renderPlSheet(host,force){
-  if(S.mode==="pinote"){const i=S.orders.find(x=>x.id===S.piId);if(!i){closeSheet();return true}
+  if(S.mode==="pinote"){const i=S.orders.find(x=>x.id===S.piId);if(!i||!S.piE){closeSheet();return true}
     if(!force&&host.querySelector('[data-form="pinote"]'))return true;
-    host.innerHTML=`<div class="sheet" data-awbackdrop><div class="panel" role="dialog"><div class="stack" data-form="pinote">
-      <h2 style="margin:0">Plagg ${esc(i.nr)}</h2>
-      <div class="field"><label class="label" for="pi-note">Anteckning</label><input id="pi-note" value="${esc(i.note||"")}" placeholder="T.ex. skjorta"></div>
+    const had=!!host.querySelector(".sheet");
+    host.innerHTML=`<div class="sheet${had?" noanim":""}" data-awbackdrop><div class="panel" role="dialog"><div class="stack" data-form="pinote">
+      <h2 style="margin:0">Ändra ${esc(i.nr)}</h2>
+      ${piFormFields(S.piE,"pe")}
+      <p id="pe-err" class="notice" hidden></p>
       <button class="btn primary" data-pinotesave>Spara</button><button class="btn ghost small" data-sheetclose>Avbryt</button></div></div></div>`;
-    setTimeout(()=>{const el=document.getElementById("pi-note");if(el)el.focus()},50);return true}
+    return true}
   if(S.mode!=="plform")return false;
   if(!force&&host.querySelector('[data-form="pl"]'))return true;
   const had=!!host.querySelector(".sheet");
@@ -1535,16 +1560,15 @@ function renderPlSheet(host,force){
   return true;
 }
 function plAdd(){
-  const inp=document.getElementById("pl-nr"); if(!inp)return;
-  const nr=inp.value.trim();
-  if(!/^\d+$/.test(nr)){S.plMsg="Skriv bara siffror.";S.plDraft=nr;render();focusPl();return}
+  const D=piDraft("pn"), nr=String(D.nr).trim();
+  if(!/^\d+$/.test(nr)){S.plMsg=nr?"Märknumret får bara innehålla siffror.":"Skriv märknumret.";render();focusPl();return}
   const dup=plItems(S.plId).find(i=>i.nr===nr&&i.status!=="levererad");
-  if(dup){S.plMsg=`${nr} finns redan under ${PL_ST[dup.status]}.`;S.plDraft="";render();focusPl();return}
-  const note=(document.getElementById("pl-note")||{value:""}).value.trim();
-  saveOrder({id:"pi-"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),kind:"pi",placeId:S.plId,nr,note,status:"inne",inDate:today(),createdAt:Date.now()});
-  S.plMsg=`${nr}${note?" ("+note+")":""} tillagd under Inne.`;S.plDraft="";S.plNoteDraft="";S.plf="inne";render();focusPl();
+  if(dup){S.plMsg=`${nr} finns redan under ${PL_ST[dup.status]}.`;render();focusPl();return}
+  const name=String(D.name||"").trim(), note=String(D.note||"").trim(), items=piClean(D);
+  saveOrder({id:"pi-"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),kind:"pi",placeId:S.plId,nr,name,items,note,status:"inne",inDate:today(),createdAt:Date.now()});
+  S.plMsg=`${nr}${name?" "+name:""} tillagd under Inne.`;S.piN=piBlank();S.plf="inne";render();focusPl();
 }
-function focusPl(){const i=document.getElementById("pl-nr");if(i){i.focus();}}
+function focusPl(){const i=document.getElementById("pn-nr");if(i){i.focus();}}
 document.addEventListener("submit",e=>{if(e.target.matches("[data-pladdform]")){e.preventDefault();e.stopImmediatePropagation();plAdd()}},true);
 document.addEventListener("click",e=>{
   const t=e.target.closest("button");if(!t)return;const d=t.dataset;
@@ -1562,8 +1586,15 @@ document.addEventListener("click",e=>{
   if(d.pldelask!=null){S.plDelAsk=true;render();return}
   if(d.pldelno!=null){S.plDelAsk=false;render();return}
   if(d.pldel){deleteOrder(d.pldel);S.plId=null;S.plDelAsk=false;render();toast("Inlämningsstället borttaget");return}
-  if(d.pnote){openSheet("pinote",{piId:d.pnote});return}
-  if(d.pinotesave!=null){const i=S.orders.find(x=>x.id===S.piId);if(i)saveOrder({...i,note:document.getElementById("pi-note").value.trim()});S.psel=[];closeSheet();toast("Anteckningen sparad");return}
+  if(d.pnote){const i=S.orders.find(x=>x.id===d.pnote);if(!i)return;openSheet("pinote",{piId:d.pnote,piE:{nr:i.nr,name:i.name||"",note:i.note||"",items:JSON.parse(JSON.stringify(i.items||[]))}});return}
+  if(d.pinotesave!=null){const i=S.orders.find(x=>x.id===S.piId),D=S.piE,err=document.getElementById("pe-err");if(!i||!D)return;
+    const nr=String(D.nr).trim();if(!/^\d+$/.test(nr)){err.textContent="Märknumret får bara innehålla siffror.";err.hidden=false;return}
+    const dup=plItems(i.placeId).find(x=>x.nr===nr&&x.id!==i.id&&x.status!=="levererad");if(dup){err.textContent=`${nr} finns redan under ${PL_ST[dup.status]}.`;err.hidden=false;return}
+    saveOrder({...i,nr,name:String(D.name||"").trim(),note:String(D.note||"").trim(),items:piClean(D)});S.psel=[];S.piE=null;closeSheet();toast("Sparat");return}
+  if(d.pia!=null){const [c,g]=d.pia.split("|");const D=piDraft(c);if(!D)return;D.items.push({type:g,qty:1,price:g&&S.settings.prices?.[g]!=null&&S.settings.prices[g]!==""?+S.settings.prices[g]:""});piRedraw(c);if(!g){const ins=document.querySelectorAll(`[data-pitype^="${c}|"]`);ins[ins.length-1].focus()}return}
+  if(d.piq!=null){const [c,i]=d.piq.split("|");const it=piDraft(c).items[+i];it.qty=Math.max(1,it.qty+ +d.d);piRedraw(c);return}
+  if(d.pirm!=null){const [c,i]=d.pirm.split("|");piDraft(c).items.splice(+i,1);piRedraw(c);return}
+  if(d.pifs!=null){if(S.psel.length)piToFs(S.psel.slice());return}
   if(d.plf){S.plf=d.plf;S.psel=[];S.pselDelAsk=false;render();return}
   if(d.plall!=null){const f=S.plf||"inne",shown=plItems(S.plId).filter(i=>f==="alla"||i.status===f);S.psel=S.psel.length===shown.length?[]:shown.map(i=>i.id);render();return}
   if(d.pselclear!=null){S.psel=[];S.pselDelAsk=false;render();return}
@@ -1574,9 +1605,47 @@ document.addEventListener("click",e=>{
     its.forEach(o=>{const n={...o,status:st};if(st==="klar")n.readyDate=n.readyDate&&o.status==="levererad"?n.readyDate:now;if(st==="levererad")n.deliveredDate=now;if(st==="inne"){delete n.readyDate}saveOrder(n)});
     S.psel=[];render();toast(`${its.length} plagg flyttade till ${PL_ST[st]}`);return}
 });
-document.addEventListener("input",e=>{if(e.target.id==="pl-nr"){S.plDraft=e.target.value}if(e.target.id==="pl-note"){S.plNoteDraft=e.target.value}});
+document.addEventListener("input",e=>{const d=e.target.dataset;
+  if(d.pif){const [c,k]=d.pif.split("|");const D=piDraft(c);if(D)D[k]=e.target.value;return}
+  if(d.pitype){const [c,i]=d.pitype.split("|");const D=piDraft(c);if(D)D.items[+i].type=e.target.value;return}
+  if(d.piprice){const [c,i]=d.piprice.split("|");const D=piDraft(c);if(!D)return;D.items[+i].price=e.target.value.replace(",",".");const s=document.getElementById(c+"-sum");if(s)s.textContent=kr(total(D.items));return}});
 document.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   if(d.psel){S.psel=S.psel||[];if(t.checked){if(!S.psel.includes(d.psel))S.psel.push(d.psel)}else S.psel=S.psel.filter(x=>x!==d.psel);S.pselDelAsk=false;render()}});
+
+/* ---------- plagg på inlämningsställe: formulär som Ny inlämning (namn valfritt, inget mobilnummer) ---------- */
+const piBlank=()=>({nr:"",name:"",items:[],note:""});
+function piItemsHtml(D,c){
+  return D.items.length?D.items.map((it,i)=>`<div class="item">
+    <div class="qty"><button type="button" data-piq="${c}|${i}" data-d="-1" aria-label="Färre">−</button><span>${it.qty}</span><button type="button" data-piq="${c}|${i}" data-d="1" aria-label="Fler">+</button></div>
+    <input data-pitype="${c}|${i}" value="${esc(it.type)}" placeholder="Plagg" aria-label="Plagg">
+    <input class="price" data-piprice="${c}|${i}" inputmode="decimal" value="${it.price===""?"":esc(it.price)}" placeholder="kr/st" aria-label="Pris per styck">
+    <button type="button" class="x" data-pirm="${c}|${i}" aria-label="Ta bort">×</button></div>`).join("")
+    :`<div class="empty">Tryck på ett plagg ovan för att lägga till det (valfritt).</div>`;
+}
+function piFormFields(D,c){
+  return `<div class="grid2">
+    <div class="field"><label class="label" for="${c}-nr">Märknummer</label><input id="${c}-nr" data-pif="${c}|nr" class="nr" inputmode="numeric" enterkeyhint="done" placeholder="245" value="${esc(D.nr)}"></div>
+    <div class="field"><label class="label" for="${c}-name">Namn (valfritt)</label><input id="${c}-name" data-pif="${c}|name" autocapitalize="words" placeholder="Kundens namn" value="${esc(D.name)}"></div>
+  </div>
+  <div class="field"><div class="chips">${garments().map(g=>`<button type="button" class="chip" data-pia="${c}|${esc(g)}">${esc(g)}</button>`).join("")}<button type="button" class="chip" data-pia="${c}|">+ Annat</button></div></div>
+  <div class="items" id="${c}-items">${piItemsHtml(D,c)}</div>
+  <div class="sum"><span>Summa</span><b id="${c}-sum">${kr(total(D.items))}</b></div>
+  <div class="field"><label class="label" for="${c}-note">Anteckning</label><input id="${c}-note" data-pif="${c}|note" placeholder="T.ex. fläck på vänster ärm" value="${esc(D.note)}"></div>`;
+}
+const piDraft=c=>c==="pe"?S.piE:(S.piN=S.piN||piBlank());
+function piRedraw(c){const D=piDraft(c);const b=document.getElementById(c+"-items");if(b)b.innerHTML=piItemsHtml(D,c);const s=document.getElementById(c+"-sum");if(s)s.textContent=kr(total(D.items))}
+function piClean(D){return D.items.filter(i=>String(i.type).trim()).map(i=>({type:String(i.type).trim(),qty:+i.qty||1,price:+String(i.price).replace(",",".")||0}))}
+function piSummary(i){const its=i.items||[];return [i.name,its.length?itemsText(its):"",i.note].filter(Boolean).join(" · ")}
+/* följesedel av handplockade plagg */
+function piToFs(ids){
+  const p=S.orders.find(x=>x.id===S.plId)||{}, its=S.orders.filter(o=>ids.includes(o.id)).sort(plNrSort);
+  const rows=[];its.forEach(i=>{const tag=`nr ${i.nr}${i.name?" "+i.name:""}`;
+    if((i.items||[]).length)i.items.forEach(x=>rows.push({type:`${x.type} (${tag})`,qty:x.qty||1,price:x.price??""}));
+    else rows.push({type:`Plagg ${tag}${i.note?" – "+i.note:""}`,qty:1,price:""})});
+  S.fsedit={...fsBlank(),customer:p.name||"",ref:p.contact||"",phone:p.phone||"",address:p.address||"",placeId:p.id,piIds:its.map(i=>i.id),items:rows,
+    note:`Märknummer: ${its.map(i=>i.nr).join(", ")}`};
+  S.open="__fs";S.mode="fsedit";renderSheet(true);
+}
 
 /* ---------- entrémattor (under Arbetskläder) ---------- */
 const emList=()=>S.orders.filter(o=>o.kind==="em");
