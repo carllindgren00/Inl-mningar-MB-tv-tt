@@ -860,7 +860,7 @@ function fsDetailHtml(o){
 function fsPaperHtml(o,opt){
   opt=opt||{size:"A4",amt:true,sum:true};
   const sum=total(o.items), moms=sum*0.2, pcs=o.items.reduce((a,i)=>a+(+i.qty||0),0);
-  const A=opt.amt, T=opt.sum, X=opt.vat==="exkl", K=X?krx:kr, f=X?0.8:1;
+  const A=opt.amt, T=opt.sum, X=opt.vat==="exkl", K=kr, f=1, VT=X?"exkl. moms":"inkl. moms";
   const sumCell=(v,bold)=>A?`<td class="n">${bold?`<b>${v}</b>`:v}</td>`:"";
   const sumLbl=(l,v)=>A?`<td colspan="2">${l}</td>`:`<td colspan="2">${l}<span class="p-sumv">${v}</span></td>`;
   return `<article class="paper ${opt.size==="A5"?"a5":""}">
@@ -874,13 +874,11 @@ function fsPaperHtml(o,opt){
       <div><h3>Från</h3><p><b>${COMPANY.name}</b><br>${COMPANY.addr1}<br>${COMPANY.addr2}<br>Tel: ${COMPANY.tel}</p></div>
     </section>
     <table class="p-table">
-      <thead><tr><th class="n">Antal</th><th>Artikel</th>${A?`<th class="n">Belopp${X?" exkl. moms":""}</th>`:""}</tr></thead>
+      <thead><tr><th class="n">Antal</th><th>Artikel</th>${A?`<th class="n">Belopp ${VT}</th>`:""}</tr></thead>
       <tbody>${o.items.map(i=>`<tr><td class="n">${i.qty}</td><td>${esc(i.type)}</td>${A?`<td class="n">${K(i.qty*i.price*f)}</td>`:""}</tr>`).join("")}</tbody>
       <tfoot>${T?(X?`
-        <tr class="p-moms">${sumLbl("Summa exkl. moms",krx(sum*0.8))}${sumCell(krx(sum*0.8))}</tr>
-        <tr class="p-moms">${sumLbl("Moms 25 %",krx(moms))}${sumCell(krx(moms))}</tr>
-        <tr>${sumLbl("Summa att betala",`<b>${krx(sum)}</b>`)}${sumCell(krx(sum),true)}</tr>`:`
-        <tr>${sumLbl("Summa att betala",`<b>${kr(sum)}</b>`)}${sumCell(kr(sum),true)}</tr>
+        <tr>${sumLbl("Summa exkl. moms",`<b>${kr(sum)}</b>`)}${sumCell(kr(sum),true)}</tr>`:`
+        <tr>${sumLbl("Summa att betala inkl. moms",`<b>${kr(sum)}</b>`)}${sumCell(kr(sum),true)}</tr>
         <tr class="p-moms">${sumLbl("Varav moms 25 %",kr(moms))}${sumCell(kr(moms))}</tr>`)
         :""}
       </tfoot>
@@ -903,7 +901,7 @@ function fsShowPrint(o){
       <div class="segs" role="group" aria-label="Pappersstorlek">${seg("size","A4","A4",opt.size==="A4")}${seg("size","A5","A5",opt.size==="A5")}</div>
       <div class="segs" role="group" aria-label="Visa på följesedeln">${seg("tog","amt",(opt.amt?"✓ ":"")+"Belopp",opt.amt)}${seg("tog","sum",(opt.sum?"✓ ":"")+"Summa",opt.sum)}</div>
       ${opt.amt||opt.sum?`<div class="segs" role="group" aria-label="Moms">${seg("vat","inkl","Inkl. moms",opt.vat==="inkl")}${seg("vat","exkl","Exkl. moms",opt.vat==="exkl")}</div>`:""}</div>
-    <p class="pvhint">Tryck på <b>Belopp</b> eller <b>Summa</b> för att visa eller dölja. Bockad = visas. Släck båda för en följesedel utan priser. Välj <b>Exkl. moms</b> till företag.</p>
+    <p class="pvhint">Tryck på <b>Belopp</b> eller <b>Summa</b> för att visa eller dölja. Bockad = visas. Släck båda för en följesedel utan priser. <b>Inkl./Exkl. moms</b> ändrar bara texten på följesedeln – priserna står som de är inlagda.</p>
     ${opt.size==="A5"?`<p class="pvhint">A5: lägg A5-papper i facket och välj pappersformat <b>A5</b> i utskriftsrutan.</p>`:""}
     <div class="pv-help">${printerHelpHtml()}</div>
     <div class="pv-actions"><button class="btn primary small" data-pvprint>Skriv ut (PDF)</button><button class="btn ghost small" data-pvclose>Stäng</button></div></div>${fsPaperHtml(o,opt)}`;
@@ -985,11 +983,11 @@ function fsMakePdf(o,opt,given){
   const yB=block(col2,"FRÅN",[COMPANY.name,COMPANY.addr1,COMPANY.addr2,"Tel: "+COMPANY.tel]);
   y=Math.max(yA,yB)+pt(6);
   // tabell
-  const A=opt.amt, T=opt.sum, X=opt.vat==="exkl", MX=X?(n=>krx(n).replace(/[\u00a0\u202f]/g," ")):mny, fx=X?0.8:1;
+  const A=opt.amt, T=opt.sum, X=opt.vat==="exkl", MX=mny, fx=1;
   const xQty=m+pt(14), xArt=m+pt(18), xAmt=W-m;
   const head=()=>{doc.setFont("helvetica","bold");doc.setFontSize(pt(7.5));doc.setTextColor(...GREY);
     doc.text("ANTAL",xQty,y,{align:"right"});doc.text("ARTIKEL",xArt,y);
-    if(A)doc.text(X?"BELOPP EXKL. MOMS":"BELOPP",xAmt,y,{align:"right"});
+    if(A)doc.text(X?"BELOPP EXKL. MOMS":"BELOPP INKL. MOMS",xAmt,y,{align:"right"});
     y+=pt(2.5);doc.setDrawColor(...INK);doc.setLineWidth(0.4);doc.line(m,y,W-m,y);y+=pt(6)};
   head();
   const footRoom=pt(14);
@@ -1007,11 +1005,8 @@ function fsMakePdf(o,opt,given){
   if(T){
     doc.setDrawColor(...INK);doc.setLineWidth(0.4);doc.line(m,y-pt(4),W-m,y-pt(4));y+=pt(1);
     const sum=total(o.items);
-    if(X){doc.setFont("helvetica","normal");doc.setFontSize(pt(10));doc.setTextColor(...GREY);
-      doc.text("Summa exkl. moms",m,y);doc.text(MX(sum*0.8),xAmt,y,{align:"right"});y+=pt(5);
-      doc.text("Moms 25 %",m,y);doc.text(MX(sum*0.2),xAmt,y,{align:"right"});y+=pt(6)}
     doc.setFont("helvetica","bold");doc.setFontSize(pt(12));doc.setTextColor(...INK);
-    doc.text("Summa att betala",m,y);doc.text(MX(sum),xAmt,y,{align:"right"});y+=pt(5.5);
+    doc.text(X?"Summa exkl. moms":"Summa att betala inkl. moms",m,y);doc.text(MX(sum),xAmt,y,{align:"right"});y+=pt(5.5);
     if(!X){doc.setFont("helvetica","normal");doc.setFontSize(pt(9));doc.setTextColor(...GREY);
     doc.text("Varav moms 25 %",m,y);doc.text(mny(sum*0.2),xAmt,y,{align:"right"})}y+=pt(8);
   }else{y+=pt(2)}
