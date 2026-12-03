@@ -72,6 +72,8 @@ input.nr{font-family:var(--mono);font-size:26px;letter-spacing:.06em;text-align:
 .qty{display:flex;align-items:center;gap:2px}
 .qty button,.x{width:32px;height:32px;border:0;border-radius:8px;background:var(--bg);color:var(--fg);font:700 17px var(--body);cursor:pointer}
 .qty span{font-family:var(--mono);min-width:22px;text-align:center}
+.qsel{font:600 16px var(--mono);color:var(--fg);background:var(--surface);border:1.5px solid var(--line);border-radius:8px;min-height:34px;height:34px;padding:0 4px;width:auto;min-width:3.1em;text-align:center;text-align-last:center}
+.qsel-wide{width:100%;min-height:46px;height:46px}
 .empty{padding:18px;color:var(--muted);text-align:center;font-size:15px}
 .sum{display:flex;justify-content:space-between;align-items:baseline;padding:14px 4px 0;font-weight:700}
 .sum b{font-family:var(--mono);font-size:26px}
@@ -191,6 +193,8 @@ nav button{flex:1 0 auto;padding-left:10px;padding-right:10px}
 .stat .label{margin:0}
 .stat b{font-size:22px;font-family:var(--mono)}
 .stat span:last-child{color:var(--muted);font-family:var(--mono);font-size:14px}
+.dayhead{margin:14px 4px 2px;font:800 15px var(--display);color:var(--tag);text-transform:uppercase;letter-spacing:.06em;display:flex;gap:8px;align-items:baseline}
+.dayhead:first-child{margin-top:2px}.dayhead span{font:600 13px var(--body);color:var(--muted);letter-spacing:0}
 .sechead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .sechead h3{margin:8px 0 0;font:800 18px var(--display)}
 .segn{font-family:var(--mono);font-size:12px;opacity:.75}
@@ -439,6 +443,12 @@ function today(){return iso(new Date())}
 function addDays(n){const d=new Date();d.setDate(d.getDate()+n);return iso(d)}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function sv(dstr){if(!dstr)return"";const[y,m,d]=dstr.split("-");return (+d)+"/"+(+m)}
+/* rullgardin för antal (bredvid − och +) */
+function qtyOpts(v){v=Math.max(1,parseInt(v,10)||1);const max=Math.max(100,v);let h="";for(let n=1;n<=max;n++)h+=`<option value="${n}"${n===v?" selected":""}>${n}</option>`;return h}
+function qtySel(v){return `<select class="qsel" data-qsel="${parseInt(v,10)||1}" aria-label="Antal">${qtyOpts(v)}</select>`}
+document.addEventListener("change",e=>{const sel=e.target;if(!sel.matches||!sel.matches("select[data-qsel]"))return;
+  const delta=(+sel.value)-(+sel.dataset.qsel);const plus=sel.parentElement&&sel.parentElement.querySelector('button[data-d="1"]');
+  if(!delta||!plus)return;plus.dataset.d=String(delta);plus.click();plus.dataset.d="1";sel.dataset.qsel=sel.value});
 function kr(n){return (Math.round((+n||0)*100)/100).toLocaleString("sv-SE")+" kr"}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function total(items){return items.reduce((a,i)=>a+(+i.qty||0)*(+i.price||0),0)}
@@ -649,7 +659,7 @@ function newFormHtml(){
 function renderItems(){
   const box=document.getElementById("items");if(!box)return;
   box.innerHTML=draft.items.length?draft.items.map((it,i)=>`<div class="item">
-    <div class="qty"><button type="button" data-q="${i}" data-d="-1" aria-label="Färre">−</button><span>${it.qty}</span><button type="button" data-q="${i}" data-d="1" aria-label="Fler">+</button></div>
+    <div class="qty"><button type="button" data-q="${i}" data-d="-1" aria-label="Färre">−</button>${qtySel(it.qty)}<button type="button" data-q="${i}" data-d="1" aria-label="Fler">+</button></div>
     <input data-type="${i}" value="${esc(it.type)}" placeholder="Plagg" aria-label="Plagg">
     <input class="price" data-price="${i}" inputmode="decimal" value="${it.price===""?"":esc(it.price)}" placeholder="kr/st" aria-label="Pris per styck">
     <button type="button" class="x" data-rm="${i}" aria-label="Ta bort">×</button></div>`).join("")
@@ -771,7 +781,7 @@ function editHtml(){
 function editItemsHtml(){
   const e=S.edit;
   return e.items.length?e.items.map((it,i)=>`<div class="item">
-    <div class="qty"><button type="button" data-eq="${i}" data-d="-1" aria-label="Färre">−</button><span>${it.qty}</span><button type="button" data-eq="${i}" data-d="1" aria-label="Fler">+</button></div>
+    <div class="qty"><button type="button" data-eq="${i}" data-d="-1" aria-label="Färre">−</button>${qtySel(it.qty)}<button type="button" data-eq="${i}" data-d="1" aria-label="Fler">+</button></div>
     <input data-etype="${i}" value="${esc(it.type)}" placeholder="Plagg" aria-label="Plagg">
     <input class="price" data-eprice="${i}" inputmode="decimal" value="${it.price===""?"":esc(it.price)}" placeholder="kr/st" aria-label="Pris per styck">
     <button type="button" class="x" data-erm="${i}" aria-label="Ta bort">×</button></div>`).join("")
@@ -833,7 +843,7 @@ function fsEditHtml(){
 function fsItemsHtml(){
   const e=S.fsedit;
   return e.items.length?e.items.map((it,i)=>`<div class="item">
-    <div class="qty"><button type="button" data-fsq="${i}" data-d="-1" aria-label="Färre">−</button><span>${it.qty}</span><button type="button" data-fsq="${i}" data-d="1" aria-label="Fler">+</button></div>
+    <div class="qty"><button type="button" data-fsq="${i}" data-d="-1" aria-label="Färre">−</button>${qtySel(it.qty)}<button type="button" data-fsq="${i}" data-d="1" aria-label="Fler">+</button></div>
     <input data-fstype="${i}" value="${esc(it.type)}" placeholder="Artikel" aria-label="Artikel">
     <input class="price" data-fsprice="${i}" inputmode="decimal" value="${it.price===""?"":esc(it.price)}" placeholder="kr/st" aria-label="Pris per styck">
     <button type="button" class="x" data-fsrm="${i}" aria-label="Ta bort">×</button></div>`).join("")
@@ -1191,21 +1201,26 @@ const ICON={
 /* lista med företag */
 function awModeSegs(){const m=S.awMode==="em"?"em":"aw";const sg=(v,l)=>`<button class="seg${m===v?" on":""}" data-awmode="${v}" aria-pressed="${m===v}">${l}</button>`;
   return `<div class="segs seg-light" role="group" aria-label="Visa">${sg("aw","Arbetskläder")}${sg("em","Entrémattor")}</div>`}
+const WEEKDAYS=["Måndag","Tisdag","Onsdag","Torsdag","Fredag","Lördag","Söndag"];
+const coDay=c=>{const n=parseInt(c.day,10);return n>=1&&n<=7?n:0};
 function awTabHtml(){
   if(S.awMode==="em"){if(S.emId&&S.orders.some(x=>x.id===S.emId))return emTabHtml();return `<h2>Entrémattor</h2>${awModeSegs()}${emTabHtml()}`}
   if(S.coId&&S.orders.some(x=>x.id===S.coId))return coPageHtml(S.orders.find(x=>x.id===S.coId));
   S.coId=null;
   const q=(S.aq||"").trim().toLowerCase();
   let list=coList(); if(q)list=list.filter(c=>[c.name,c.contact,c.orgnr,c.phone].some(v=>String(v||"").toLowerCase().includes(q)));
-  list.sort((a,b)=>a.name.localeCompare(b.name,"sv"));
-  return `<h2>Arbetskläder</h2>${awModeSegs()}
-  <button class="btn primary small" data-conew>${ICON.plus} Nytt företag</button>
-  <input class="search" id="aq" type="search" placeholder="Sök företag, kontaktperson eller org.nr" value="${esc(S.aq||"")}" aria-label="Sök företag">
-  <div class="list">${list.length?list.map(c=>{const os=coOrders(c.id).filter(o=>o.status!=="fakturerad");const sub=[c.contact,fmtPhone(c.phone)].filter(Boolean).join(" · ");const s=sumTxt(os.flatMap(o=>o.items));
+  // hämtningsdag måndag–söndag, A–Ö inom varje dag, utan fast dag sist
+  list.sort((a,b)=>((coDay(a)||8)-(coDay(b)||8))||a.name.localeCompare(b.name,"sv"));
+  const groups=[];list.forEach(c=>{const d=coDay(c);let g=groups[groups.length-1];if(!g||g.d!==d){g={d,cs:[]};groups.push(g)}g.cs.push(c)});
+  const stub=c=>{const os=coOrders(c.id).filter(o=>o.status!=="fakturerad");const sub=[c.contact,fmtPhone(c.phone)].filter(Boolean).join(" · ");const s=sumTxt(os.flatMap(o=>o.items));
     return `<button class="stub ${os.length?"":"klar"}" data-coopen="${esc(c.id)}">
     <span class="who">${esc(c.name)}</span><span class="no" style="font-size:15px">${os.length?os.length+" st":""}</span>
     ${sub?`<span class="what">${esc(sub)}</span>`:""}
-    <span class="meta"><span>${os.length?`<span class="pill inne">Ej fakturerat</span>`:`<span class="pill hamtad">Allt fakturerat</span>`}</span><b>${s}</b></span></button>`}).join("")
+    <span class="meta"><span>${os.length?`<span class="pill inne">Ej fakturerat</span>`:`<span class="pill hamtad">Allt fakturerat</span>`}</span><b>${s}</b></span></button>`};
+  return `<h2>Arbetskläder</h2>${awModeSegs()}
+  <button class="btn primary small" data-conew>${ICON.plus} Nytt företag</button>
+  <input class="search" id="aq" type="search" placeholder="Sök företag, kontaktperson eller org.nr" value="${esc(S.aq||"")}" aria-label="Sök företag">
+  <div class="list">${list.length?groups.map(g=>`<h3 class="dayhead">${g.d?WEEKDAYS[g.d-1]:"Ingen fast hämtningsdag"} <span>${g.cs.length}</span></h3>${g.cs.map(stub).join("")}`).join("")
     :`<div class="empty">${q?"Inget företag matchar sökningen.":"Inga företag än. Tryck på Nytt företag för att lägga in det första."}</div>`}</div>`;
 }
 
@@ -1214,7 +1229,7 @@ function coPageHtml(c){
   const all=coOrders(c.id), open=all.filter(o=>o.status!=="fakturerad"), done=all.filter(o=>o.status==="fakturerad");
   const f=S.awf||"open", shown=f==="open"?open:f==="done"?done:all;
   S.sel=(S.sel||[]).filter(id=>all.some(o=>o.id===id));
-  const sel=S.sel, info=[["Org.nr",c.orgnr],["Kontakt",c.contact],["Telefon",fmtPhone(c.phone)],["E-post",c.email],["Adress",c.address],["Anteckning",c.note]].filter(x=>x[1]);
+  const sel=S.sel, info=[["Hämtning",coDay(c)?WEEKDAYS[coDay(c)-1]:""],["Org.nr",c.orgnr],["Kontakt",c.contact],["Telefon",fmtPhone(c.phone)],["E-post",c.email],["Adress",c.address],["Anteckning",c.note]].filter(x=>x[1]);
   const seg=(v,l,n)=>`<button class="seg${f===v?" on":""}" data-awf="${v}" aria-pressed="${f===v}">${l}${n!=null?` <span class="segn">${n}</span>`:""}</button>`;
   const selOs=all.filter(o=>sel.includes(o.id)), anyOpen=selOs.some(o=>o.status!=="fakturerad"), anyDone=selOs.some(o=>o.status==="fakturerad");
   return `<div class="co-page">
@@ -1248,6 +1263,7 @@ function coFormHtml(c){
   return `<div class="stack" data-form="co">
     <h2 style="margin:0">${c.id?"Ändra företag":"Nytt företag"}</h2>
     ${f("co-name","Företag",c.name,'autocapitalize="words"')}
+    <div class="field"><label class="label" for="co-day">Hämtningsdag</label><select id="co-day" class="select"><option value="">Ingen fast dag</option>${WEEKDAYS.map((w,i)=>`<option value="${i+1}"${coDay(c)===i+1?" selected":""}>${w}</option>`).join("")}</select></div>
     <div class="grid2">${f("co-orgnr","Org.nr",c.orgnr,'inputmode="numeric"')}${f("co-contact","Kontaktperson",c.contact,'autocapitalize="words"')}</div>
     <div class="grid2">${f("co-phone","Telefon",c.phone,'type="tel" inputmode="tel"')}${f("co-email","E-post",c.email,'type="email" autocapitalize="off"')}</div>
     ${f("co-address","Fakturaadress",c.address,'placeholder="Gata, postnummer ort"')}
@@ -1273,7 +1289,7 @@ function awFormHtml(){
 function awItemsHtml(){
   const e=S.awedit;
   return e.items.length?e.items.map((it,i)=>`<div class="item">
-    <div class="qty"><button type="button" data-awq="${i}" data-d="-1" aria-label="Färre">−</button><span>${it.qty}</span><button type="button" data-awq="${i}" data-d="1" aria-label="Fler">+</button></div>
+    <div class="qty"><button type="button" data-awq="${i}" data-d="-1" aria-label="Färre">−</button>${qtySel(it.qty)}<button type="button" data-awq="${i}" data-d="1" aria-label="Fler">+</button></div>
     <input data-awtype="${i}" value="${esc(it.type)}" placeholder="Artikel" aria-label="Artikel">
     <input class="price" data-awprice="${i}" inputmode="decimal" value="${it.price===""||it.price==null||+it.price===0?"":esc(it.price)}" placeholder="kr/st" aria-label="Pris per styck">
     <button type="button" class="x" data-awrm="${i}" aria-label="Ta bort">×</button></div>`).join("")
@@ -1409,7 +1425,7 @@ document.addEventListener("click",e=>{
     const v=id=>document.getElementById(id).value.trim(), err=document.getElementById("coerr");
     const name=v("co-name");if(!name){err.textContent="Skriv företagets namn.";err.hidden=false;return}
     const old=S.coedit||{}, id=old.id||("co-"+Date.now().toString(36));
-    saveOrder({...old,id,kind:"co",name,orgnr:v("co-orgnr"),contact:v("co-contact"),phone:v("co-phone"),email:v("co-email"),address:v("co-address"),note:v("co-note"),createdAt:old.createdAt||Date.now()});
+    saveOrder({...old,id,kind:"co",name,orgnr:v("co-orgnr"),contact:v("co-contact"),phone:v("co-phone"),email:v("co-email"),address:v("co-address"),note:v("co-note"),day:v("co-day"),createdAt:old.createdAt||Date.now()});
     S.coId=id;S.sel=[];closeSheet();toast("Företaget sparat");return}
   // urval av ordrar
   if(d.awf){S.awf=d.awf;S.sel=[];S.selDelAsk=false;render();return}
@@ -1611,7 +1627,7 @@ document.addEventListener("change",e=>{const t=e.target,d=t.dataset;
 const piBlank=()=>({nr:"",name:"",items:[],note:""});
 function piItemsHtml(D,c){
   return D.items.length?D.items.map((it,i)=>`<div class="item">
-    <div class="qty"><button type="button" data-piq="${c}|${i}" data-d="-1" aria-label="Färre">−</button><span>${it.qty}</span><button type="button" data-piq="${c}|${i}" data-d="1" aria-label="Fler">+</button></div>
+    <div class="qty"><button type="button" data-piq="${c}|${i}" data-d="-1" aria-label="Färre">−</button>${qtySel(it.qty)}<button type="button" data-piq="${c}|${i}" data-d="1" aria-label="Fler">+</button></div>
     <input data-pitype="${c}|${i}" value="${esc(it.type)}" placeholder="Plagg" aria-label="Plagg">
     <input class="price" data-piprice="${c}|${i}" inputmode="decimal" value="${it.price===""?"":esc(it.price)}" placeholder="kr/st" aria-label="Pris per styck">
     <button type="button" class="x" data-pirm="${c}|${i}" aria-label="Ta bort">×</button></div>`).join("")
@@ -1711,7 +1727,7 @@ function emMatsFormHtml(){
     <datalist id="em-sizes">${EM_SIZES.map(s=>`<option value="${s}">`).join("")}</datalist>
     <datalist id="em-colors">${EM_COLORS.map(s=>`<option value="${s}">`).join("")}</datalist>
     ${D.map((m,i)=>`<div class="em-edit">
-      <div class="field"><label class="label" for="emq${i}">Antal</label><input id="emq${i}" data-emm="${i},qty" type="number" inputmode="numeric" min="1" value="${esc(String(m.qty??1))}"></div>
+      <div class="field"><label class="label" for="emq${i}">Antal</label><select id="emq${i}" data-emm="${i},qty" class="qsel qsel-wide">${qtyOpts(+m.qty||1)}</select></div>
       <div class="field"><label class="label" for="ems${i}">Storlek</label><input id="ems${i}" data-emm="${i},size" list="em-sizes" placeholder="85 × 150" value="${esc(m.size||"")}"></div>
       <div class="field"><label class="label" for="emc${i}">Färg</label><input id="emc${i}" data-emm="${i},color" list="em-colors" placeholder="Grå" value="${esc(m.color||"")}"></div>
       <button type="button" class="x" data-emmrm="${i}" aria-label="Ta bort rad">×</button></div>`).join("")}
