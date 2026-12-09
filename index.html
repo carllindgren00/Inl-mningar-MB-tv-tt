@@ -137,6 +137,10 @@ input.nr{font-family:var(--mono);font-size:26px;letter-spacing:.06em;text-align:
 .p-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .p-table th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#5d6878;text-align:left;padding:8px 6px;border-bottom:1.5px solid var(--ink)}
 .p-table td{padding:9px 6px;border-bottom:1px solid var(--rule)}
+.p-table tr.p-grp td{padding:16px 6px 6px;border-bottom:1.5px solid var(--tag);font-weight:800;color:var(--tag);font-size:1.02em}
+.p-table tr.p-grp:first-child td{padding-top:8px}
+.p-table tr.p-sub td{font-weight:700;border-bottom:0;padding-bottom:4px}
+.fs-grp{font:800 13px var(--body);color:var(--tag);text-transform:uppercase;letter-spacing:.05em;padding:10px 4px 2px}
 .p-table .n{text-align:right;white-space:nowrap;font-family:var(--mono)}
 .p-table tr>:first-child.n{width:4.5em}
 .p-table tfoot td{border-bottom:0;padding-top:12px;font-weight:700}
@@ -842,7 +846,7 @@ function fsEditHtml(){
 }
 function fsItemsHtml(){
   const e=S.fsedit;
-  return e.items.length?e.items.map((it,i)=>`<div class="item">
+  return e.items.length?e.items.map((it,i)=>`${it.grp&&(i===0||e.items[i-1].grp!==it.grp)?`<div class="fs-grp">${esc(it.grp)}</div>`:""}<div class="item">
     <div class="qty"><button type="button" data-fsq="${i}" data-d="-1" aria-label="Färre">−</button>${qtySel(it.qty)}<button type="button" data-fsq="${i}" data-d="1" aria-label="Fler">+</button></div>
     <input data-fstype="${i}" value="${esc(it.type)}" placeholder="Artikel" aria-label="Artikel">
     <input class="price" data-fsprice="${i}" inputmode="decimal" value="${it.price===""?"":esc(it.price)}" placeholder="kr/st" aria-label="Pris per styck">
@@ -855,7 +859,7 @@ function fsDetailHtml(o){
   return `<div class="tagcard"><span class="who">${esc(o.customer||"Utan kund")}</span><span class="no">FS ${esc(o.nr)}</span>
     <span class="sub">${sv(o.date)}${o.ref?" · "+esc(o.ref):""}${o.phone?" · "+esc(fmtPhone(o.phone)):""}</span></div>
   <div style="margin-top:10px">${fsStatusPill(o)}</div>
-  <div class="lines">${o.items.map(i=>`<div><span>${i.qty} × ${esc(i.type)}</span><span>${kr(i.qty*i.price)}</span></div>`).join("")}<div><b>Summa</b><b style="font-family:var(--mono)">${sum}</b></div></div>
+  <div class="lines">${fsGroups(o).map(g=>`${g.title?`<div class="fs-grp" style="display:block">${esc(g.title)}</div>`:""}${g.items.map(i=>`<div><span>${i.qty} × ${esc(i.type)}</span><span>${kr(i.qty*i.price)}</span></div>`).join("")}${g.title?`<div><b>Totalt${g.nr?" nr "+esc(g.nr):""}</b><b style="font-family:var(--mono)">${kr(total(g.items))}</b></div>`:""}`).join("")}<div><b>Summa</b><b style="font-family:var(--mono)">${sum}</b></div></div>
   ${o.note?`<p class="hint" style="margin:0 0 12px">Meddelande: ${esc(o.note)}</p>`:""}
   <div class="stack">
     <button class="btn primary" data-fsprint="${esc(o.id)}">Visa för utskrift</button>
@@ -867,6 +871,10 @@ function fsDetailHtml(o){
     <button class="btn ghost small" data-close>Stäng</button>
   </div>`;
 }
+/* följesedel från inlämningsställe: rader grupperade per märknummer (grp) */
+function fsGroups(o){const its=o.items||[];if(!its.some(i=>i.grp))return [{title:"",items:its}];
+  const gs=[],by={};its.forEach(i=>{const k=i.grp||"";if(!by[k]){by[k]={title:k||"Övrigt",nr:i.grpNr||"",items:[]};if(k)gs.push(by[k])}by[k].items.push(i)});
+  if(by[""])gs.push(by[""]);return gs}
 function fsPaperHtml(o,opt){
   opt=opt||{size:"A4",amt:true,sum:true};
   const sum=total(o.items), moms=sum*0.2, pcs=o.items.reduce((a,i)=>a+(+i.qty||0),0);
@@ -885,7 +893,10 @@ function fsPaperHtml(o,opt){
     </section>
     <table class="p-table">
       <thead><tr><th class="n">Antal</th><th>Artikel</th>${A?`<th class="n">Belopp ${VT}</th>`:""}</tr></thead>
-      <tbody>${o.items.map(i=>`<tr><td class="n">${i.qty}</td><td>${esc(i.type)}</td>${A?`<td class="n">${K(i.qty*i.price*f)}</td>`:""}</tr>`).join("")}</tbody>
+      <tbody>${fsGroups(o).map(g=>{const row=i=>`<tr><td class="n">${i.qty}</td><td>${esc(i.type)}</td>${A?`<td class="n">${K(i.qty*i.price*f)}</td>`:""}</tr>`;
+        if(!g.title)return g.items.map(row).join("");
+        const sub=total(g.items), lbl=g.nr?`Totalt nr ${esc(g.nr)}`:"Totalt";
+        return `<tr class="p-grp"><td colspan="${A?3:2}">${esc(g.title)}</td></tr>${g.items.map(row).join("")}${A||T?`<tr class="p-sub">${A?`<td colspan="2">${lbl}</td><td class="n">${K(sub)}</td>`:`<td colspan="2">${lbl}<span class="p-sumv">${K(sub)}</span></td>`}</tr>`:""}`}).join("")}</tbody>
       <tfoot>${T?(X?`
         <tr>${sumLbl("Summa exkl. moms",`<b>${kr(sum)}</b>`)}${sumCell(kr(sum),true)}</tr>`:`
         <tr>${sumLbl("Summa att betala inkl. moms",`<b>${kr(sum)}</b>`)}${sumCell(kr(sum),true)}</tr>
@@ -922,7 +933,7 @@ function fsCollect(){
   const e=S.fsedit, err=document.getElementById("fserr"); const fail=m=>{err.textContent=m;err.hidden=false;return null};
   const nr=String(e.nr).trim(); if(!/^\d+$/.test(nr))return fail("Numret får bara innehålla siffror.");
   if(!String(e.customer).trim())return fail("Skriv kundens namn.");
-  const items=e.items.filter(i=>String(i.type).trim()).map(i=>({type:String(i.type).trim(),qty:+i.qty||1,price:+String(i.price).replace(",",".")||0}));
+  const items=e.items.filter(i=>String(i.type).trim()).map(i=>({...(i.grp?{grp:i.grp,grpNr:i.grpNr||""}:{}),type:String(i.type).trim(),qty:+i.qty||1,price:+String(i.price).replace(",",".")||0}));
   if(!items.length)return fail("Lägg till minst en artikel.");
   const id=e.id||("fs-"+nr);
   const clash=fsList().find(o=>o.nr===nr&&o.id!==e.id); if(clash)return fail(`Följesedel ${nr} finns redan.`);
@@ -1001,7 +1012,7 @@ function fsMakePdf(o,opt,given){
     y+=pt(2.5);doc.setDrawColor(...INK);doc.setLineWidth(0.4);doc.line(m,y,W-m,y);y+=pt(6)};
   head();
   const footRoom=pt(14);
-  o.items.forEach(i=>{
+  const itemRow=i=>{
     const artW=(A?xAmt-pt(34):W-m)-xArt;
     const lines=doc.splitTextToSize(String(i.type),artW);
     const rowH=lines.length*pt(5)+pt(3);
@@ -1010,6 +1021,18 @@ function fsMakePdf(o,opt,given){
     doc.text(String(i.qty),xQty,y,{align:"right"});lines.forEach((t,k)=>doc.text(t,xArt,y+k*pt(5)));
     if(A)doc.text(MX(i.qty*i.price*fx),xAmt,y,{align:"right"});
     y+=rowH-pt(3)+pt(2);doc.setDrawColor(...RULE);doc.setLineWidth(0.25);doc.line(m,y,W-m,y);y+=pt(6);
+  };
+  fsGroups(o).forEach((g,gi)=>{
+    if(!g.title){g.items.forEach(itemRow);return}
+    // rubrik med märknummer
+    if(y+pt(22)>H-m-footRoom){doc.addPage();y=m+pt(4);head()}
+    if(gi)y+=pt(3);
+    doc.setFont("helvetica","bold");doc.setFontSize(pt(11));doc.setTextColor(...BLUE);doc.text(g.title,m,y);
+    y+=pt(2.2);doc.setDrawColor(...BLUE);doc.setLineWidth(0.4);doc.line(m,y,W-m,y);y+=pt(6);
+    g.items.forEach(itemRow);
+    if(A||T){if(y+pt(8)>H-m-footRoom){doc.addPage();y=m+pt(4);head()}
+      doc.setFont("helvetica","bold");doc.setFontSize(pt(10.5));doc.setTextColor(...INK);
+      doc.text(g.nr?`Totalt nr ${g.nr}`:"Totalt",xArt,y);doc.text(MX(total(g.items)),xAmt,y,{align:"right"});y+=pt(8)}
   });
   if(y>H-m-footRoom-pt(16)){doc.addPage();y=m+pt(4)}
   if(T){
@@ -1650,9 +1673,9 @@ function piSummary(i){const its=i.items||[];return [i.name,its.length?itemsText(
 /* följesedel av handplockade plagg */
 function piToFs(ids){
   const p=S.orders.find(x=>x.id===S.plId)||{}, its=S.orders.filter(o=>ids.includes(o.id)).sort(plNrSort);
-  const rows=[];its.forEach(i=>{const tag=`nr ${i.nr}${i.name?" "+i.name:""}`;
-    if((i.items||[]).length)i.items.forEach(x=>rows.push({type:`${x.type} (${tag})`,qty:x.qty||1,price:x.price??""}));
-    else rows.push({type:`Plagg ${tag}${i.note?" – "+i.note:""}`,qty:1,price:""})});
+  const rows=[];its.forEach(i=>{const grp=`Märknummer ${i.nr}${i.name?" – "+i.name:""}`, g={grp,grpNr:String(i.nr)};
+    if((i.items||[]).length)i.items.forEach(x=>rows.push({...g,type:x.type,qty:x.qty||1,price:x.price??""}));
+    else rows.push({...g,type:i.note||"Plagg",qty:1,price:""})});
   S.fsedit={...fsBlank(),customer:p.name||"",ref:p.contact||"",phone:p.phone||"",address:p.address||"",placeId:p.id,piIds:its.map(i=>i.id),items:rows,
     note:`Märknummer: ${its.map(i=>i.nr).join(", ")}`};
   S.open="__fs";S.mode="fsedit";renderSheet(true);
